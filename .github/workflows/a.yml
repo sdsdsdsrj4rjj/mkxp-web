@@ -11,12 +11,19 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y mm-common libtool rake ruby imagemagick zip
+
+      - name: Patch legacy build configuration
+        run: |
+          sed -i '/mruby-onig-regexp/d' extra/build_config.rb
+          sed -i '/onig/d' extra/build_config.rb
+          sed -i 's|emcmake cmake \.$|emcmake cmake . -DCMAKE_POLICY_VERSION_MINIMUM=3.5|g' build.sh
 
       - name: Build mkxp-web XP runtime
         env:
@@ -28,8 +35,8 @@ jobs:
           set -e
           mkdir -p xp-runtime
           cp build/mkxp.js build/mkxp.wasm build/index.html xp-runtime/
-          cp build/*.webmanifest xp-runtime/ 2>/dev/null || true
           cp -R build/js xp-runtime/ 2>/dev/null || true
+          cp build/*.webmanifest xp-runtime/ 2>/dev/null || true
           cd xp-runtime
           zip -r ../mkxp-web-xp-runtime.zip .
 
