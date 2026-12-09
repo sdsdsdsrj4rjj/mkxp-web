@@ -19,11 +19,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mm-common libtool rake ruby imagemagick zip
 
-      - name: Patch legacy build configuration
+      - name: Pin mruby regexp dependency
         run: |
-          sed -i '/mruby-onig-regexp/d' extra/build_config.rb
-          sed -i '/onig/d' extra/build_config.rb
-          sed -i 's|emcmake cmake \.$|emcmake cmake . -DCMAKE_POLICY_VERSION_MINIMUM=3.5|g' build.sh
+          set -e
+          git clone https://github.com/pulsejet/mruby-marshal.git deps/mruby-marshal
+
+          # Use a local copy so the workflow can pin its transitive regexp dependency.
+          sed -i "s|conf.gem :github => 'pulsejet/mruby-marshal'|conf.gem :path => '../mruby-marshal'|" extra/build_config.rb
+
+          # Pin mruby-onig-regexp to a revision predating the mruby/presym.h include.
+          sed -i "s|github: 'mattn/mruby-onig-regexp'|github: 'mattn/mruby-onig-regexp', commit: 'f9150cf'|" deps/mruby-marshal/mrbgem.rake
+          grep -n "mruby-onig-regexp" deps/mruby-marshal/mrbgem.rake
+
+          # Allow this legacy project to configure with current CMake.
+          sed -i 's|emcmake cmake \.$|emcmake cmake . -DCMAKE_POLICY_VERSION_MINIMUM=3.5|' build.sh
 
       - name: Build mkxp-web XP runtime
         env:
