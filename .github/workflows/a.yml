@@ -11,42 +11,31 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - uses: actions/checkout@v4
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y mm-common libtool rake ruby imagemagick zip
 
-      - name: Check out repository
-        uses: actions/checkout@v4
-
       - name: Build mkxp-web XP runtime
-        run: ./build.sh
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: |
+          set -e
+          sed -i 's|emcmake cmake \.$|emcmake cmake . -DCMAKE_POLICY_VERSION_MINIMUM=3.5|' build.sh
+          sed -i 's|emcmake cmake \.$|emcmake cmake . -DCMAKE_POLICY_VERSION_MINIMUM=3.5|' build.sh
+          ./build.sh
 
       - name: Package XP runtime
         run: |
           set -e
           mkdir -p xp-runtime
-          cp build/mkxp.js build/mkxp.wasm xp-runtime/
-          cp build/index.html xp-runtime/
+          cp build/mkxp.js build/mkxp.wasm build/index.html xp-runtime/
           cp extra/*.webmanifest xp-runtime/ 2>/dev/null || true
           find extra/js -type f -name '*.js' -exec cp {} xp-runtime/ \;
-
           cd xp-runtime
           zip -r ../mkxp-web-xp-runtime.zip .
 
-      - name: Upload runtime ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: mkxp-web-xp-runtime
-          path: mkxp-web-xp-runtime.zip
-
-      - name: Create XP runtime release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: xp-runtime-${{ github.run_number }}
-          name: mkxp-web XP Runtime ${{ github.run_number }}
-          body: |
-            Compiled mkxp-web runtime for RPG Maker XP (RGSS1).
-
-            Game assets are not included.
-          files: mkxp-web-xp-runtime.zip
+      -
+
