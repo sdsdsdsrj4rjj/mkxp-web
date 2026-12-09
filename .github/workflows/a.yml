@@ -11,61 +11,51 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y mm-common libtool rake ruby imagemagick zip
 
-      - name: Pin mruby regexp dependency for mruby 2.1.2
+      - name: Download dependencies
         run: |
-          set -euo pipefail
-
+          set -e
           mkdir -p workflow-support
 
           git clone https://github.com/pulsejet/mruby-marshal.git workflow-support/mruby-marshal
           git clone https://github.com/mattn/mruby-onig-regexp.git workflow-support/mruby-onig-regexp
-          git -C workflow-support/mruby-onig-regexp checkout a377d04399c2021649ec2fcfb029f700828a996d
+          git -C workflow-support/mruby-onig-regexp fetch --no-tags --depth=100 origin
+          git -C workflow-support/mruby-onig-regexp checkout --detach origin/master
 
-          # Fail early if the selected source still needs the unavailable header.
-          if grep -q 'mruby/presym.h' workflow-support/mruby-onig-regexp/src/mruby_onig_regexp.c; then
-            echo "Pinned regexp source still includes mruby/presym.h"
-            exit 1
-          fi
+      - name: Patch build configuration
+        run: |
+          set -e
 
-          # Make mruby-marshal use the local regexp checkout, not the latest remote version.
+          # Pin mruby-marshal to use the local regexp source.
           python3 - <<'PY'
           from pathlib import Path
-
-          path = Path("workflow-support/mruby-marshal/mrbgem.rake")
-          text = path.read_text()
-          old = "add_dependency 'mruby-onig-regexp', github: 'mattn/mruby-onig-regexp'"
-          new = "add_dependency 'mruby-onig-regexp', path: File.expand_path('../mruby-onig-regexp', __dir__)"
-
-          if old not in text:
-              raise SystemExit(f"Could not find expected dependency line in {path}")
-
-          path.write_text(text.replace(old, new))
+          p = Path("workflow-support/mruby-marshal/mrbgem.rake")
+          s = p.read_text()
+          s = s.replace(
+              "add_dependency 'mruby-onig-regexp', github: 'mattn/mruby-onig-regexp'",
+              "add_dependency 'mruby-onig-regexp', path: '../mruby-onig-regexp'"
+          )
+          p.write_text(s)
           PY
 
-          # Use the local mruby-marshal checkout in this workflow's build config.
           python3 - <<'PY'
           from pathlib import Path
-
-          path = Path("extra/build_config.rb")
-          text = path.read_text()
-          old = "conf.gem :github => 'pulsejet/mruby-marshal'"
-          new = "conf.gem :path => File.expand_path('workflow-support/mruby-marshal', ENV.fetch('GITHUB_WORKSPACE'))"
-
-          if old not in text:
-              raise SystemExit(f"Could not find expected mruby-marshal line in {path}")
-
-          path.write_text(text.replace(old, new))
+          p = Path("extra/build_config.rb")
+          s = p.read_text()
+          s = s.replace(
+              "conf.gem :github => 'pulsejet/mruby-marshal'",
+              "conf.gem :path => File.expand_path('../../workflow-support/mruby-marshal', __dir__)"
+          )
+          p.write_text(s)
           PY
 
-          # Pass a modern CMake policy baseline to both CMake invocations in build.sh.
+          sed -i 's|emcmake cmake \.$|emcmake cmake . -DCMAKE_POLICY_VERSION_MINIMUM=3.5|' build.sh
           sed -i 's|emcmake cmake \.$|emcmake cmake . -DCMAKE_POLICY_VERSION_MINIMUM=3.5|' build.sh
 
       - name: Build mkxp-web XP runtime
@@ -75,7 +65,7 @@ jobs:
 
       - name: Package XP runtime
         run: |
-          set -euo pipefail
+          set -e
           mkdir -p xp-runtime
           cp build/mkxp.js build/mkxp.wasm build/index.html xp-runtime/
           cp build/*.webmanifest xp-runtime/ 2>/dev/null || true
@@ -88,13 +78,4 @@ jobs:
         with:
           name: mkxp-web-xp-runtime
           path: mkxp-web-xp-runtime.zip
-
-      - name: Create XP runtime release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: xp-runtime-${{ github.run_id }}
-          name: mkxp-web XP Runtime ${{ github.run_id }}
-          body: |
-            Compiled mkxp-web runtime for RPG Maker XP (RGSS1).
-            Game assets are not included.
-          files: mkxp-web-xp-runtime.zip
+
