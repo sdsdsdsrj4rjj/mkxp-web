@@ -78,4 +78,3 @@ jobs:
         with:
           name: mkxp-web-xp-runtime
           path: mkxp-web-xp-runtime.zip
-
